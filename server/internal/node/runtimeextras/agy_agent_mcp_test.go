@@ -126,132 +126,90 @@ func TestAuthorizeAgyAgentMCPMatrix(t *testing.T) {
 
 	cases := []struct {
 		name string
-		in   AgyAgentAuthInput
+		in   AgyAgentAuth
 		want bool
 	}{
 		{
 			name: "persona-started herdr agy with matching lineage and node ownership",
-			in: AgyAgentAuthInput{
-				Pane:     "w1:p1",
-				PeerLine: []int{200, 100},
-				EnvOfPID: func(pid int) map[string]string {
+			in: NewAgyAgentAuth("w1:p1", false, false, false, false, false).
+				WithLineage([]int{200, 100}, func(pid int) map[string]string {
 					if pid == 100 {
 						return map[string]string{"HERDR_PANE_ID": "w1:p1"}
 					}
 					return nil
-				},
-				PaneRefsOf: paneRefs,
-				OwnedPane:  func(p string) bool { return p == "w1:p1" },
-			},
+				}, paneRefs).
+				WithOwnedPane(func(p string) bool { return p == "w1:p1" }),
 			want: true,
 		},
 		{
 			name: "forged env vars without node-owned pane denied",
-			in: AgyAgentAuthInput{
-				Pane:     "w1:p1",
-				PeerLine: []int{200, 100},
-				EnvOfPID: func(pid int) map[string]string {
+			in: NewAgyAgentAuth("w1:p1", false, false, false, false, false).
+				WithLineage([]int{200, 100}, func(pid int) map[string]string {
 					if pid == 100 {
 						return map[string]string{"HERDR_PANE_ID": "w1:p1", "PERSONA_AGENT": "1", "HERDR_AGENT": "agy"}
 					}
 					return nil
-				},
-				PaneRefsOf: paneRefs,
-				OwnedPane:  func(string) bool { return false },
-			},
+				}, paneRefs).
+				WithOwnedPane(func(string) bool { return false }),
 			want: false,
 		},
 		{
 			name: "persona-owned agy pane steady state without process env",
-			in: AgyAgentAuthInput{
-				Pane:      "w1:p1",
-				OwnedPane: func(p string) bool { return p == "w1:p1" },
-			},
+			in:   NewAgyAgentAuth("w1:p1", false, false, false, false, false).WithOwnedPane(func(p string) bool { return p == "w1:p1" }),
 			want: true,
 		},
 		{
 			name: "antigravity desktop denied",
-			in: AgyAgentAuthInput{
-				IsDesktop: true,
-				Pane:      "w1:p1",
-				OwnedPane: func(string) bool { return true },
-			},
+			in:   NewAgyAgentAuth("w1:p1", true, false, false, false, false).WithOwnedPane(func(string) bool { return true }),
 			want: false,
 		},
 		{
 			name: "acp runtime worker denied",
-			in: AgyAgentAuthInput{
-				InRuntime: true,
-				Pane:      "w1:p1",
-				OwnedPane: func(string) bool { return true },
-			},
+			in:   NewAgyAgentAuth("w1:p1", false, false, false, true, false).WithOwnedPane(func(string) bool { return true }),
 			want: false,
 		},
 		{
 			name: "assistant flag denied",
-			in: AgyAgentAuthInput{
-				Assistant: true,
-				Pane:      "w1:p1",
-				OwnedPane: func(string) bool { return true },
-			},
+			in:   NewAgyAgentAuth("w1:p1", false, true, false, false, false).WithOwnedPane(func(string) bool { return true }),
 			want: false,
 		},
 		{
 			name: "guest flag denied",
-			in: AgyAgentAuthInput{
-				Guest:     true,
-				Pane:      "w1:p1",
-				OwnedPane: func(string) bool { return true },
-			},
+			in:   NewAgyAgentAuth("w1:p1", false, false, true, false, false).WithOwnedPane(func(string) bool { return true }),
 			want: false,
 		},
 		{
 			name: "assistant caller lineage denied",
-			in: AgyAgentAuthInput{
-				IsAssistantCaller: true,
-				Pane:              "w1:p1",
-				OwnedPane:         func(string) bool { return true },
-			},
+			in:   NewAgyAgentAuth("w1:p1", false, false, false, false, true).WithOwnedPane(func(string) bool { return true }),
 			want: false,
 		},
 		{
 			name: "external terminal agy without pane denied",
-			in: AgyAgentAuthInput{
-				Pane:      "",
-				OwnedPane: func(string) bool { return true },
-			},
+			in:   NewAgyAgentAuth("", false, false, false, false, false).WithOwnedPane(func(string) bool { return true }),
 			want: false,
 		},
 		{
 			name: "user-opened herdr agy not owned by persona denied",
-			in: AgyAgentAuthInput{
-				Pane:     "w1:p9",
-				PeerLine: []int{300, 299},
-				EnvOfPID: func(pid int) map[string]string {
+			in: NewAgyAgentAuth("w1:p9", false, false, false, false, false).
+				WithLineage([]int{300, 299}, func(pid int) map[string]string {
 					if pid == 299 {
 						return map[string]string{"HERDR_PANE_ID": "w1:p9", "HERDR_AGENT": "agy"}
 					}
 					return nil
-				},
-				PaneRefsOf: paneRefs,
-				OwnedPane:  func(string) bool { return false },
-			},
+				}, paneRefs).
+				WithOwnedPane(func(string) bool { return false }),
 			want: false,
 		},
 		{
 			name: "spoofed pane id rejected against os process env",
-			in: AgyAgentAuthInput{
-				Pane:     "w1:p1",
-				PeerLine: []int{400, 399},
-				EnvOfPID: func(pid int) map[string]string {
+			in: NewAgyAgentAuth("w1:p1", false, false, false, false, false).
+				WithLineage([]int{400, 399}, func(pid int) map[string]string {
 					if pid == 399 {
 						return map[string]string{"HERDR_PANE_ID": "w1:p2", "PERSONA_AGENT": "1", "HERDR_AGENT": "agy"}
 					}
 					return nil
-				},
-				PaneRefsOf: paneRefs,
-				OwnedPane:  func(p string) bool { return p == "w1:p1" },
-			},
+				}, paneRefs).
+				WithOwnedPane(func(p string) bool { return p == "w1:p1" }),
 			want: false,
 		},
 	}

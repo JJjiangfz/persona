@@ -380,10 +380,10 @@ func (s *Service) toolInboxFolders(ctx context.Context, args json.RawMessage) (s
 	rawFolders := b.foldersWithVisibility(true, cfg.Visibility)
 	folders := make([]inboxreconcile.FolderStat, len(rawFolders))
 	for i, x := range rawFolders {
-		folders[i] = inboxreconcile.FolderStat{Path: x.Path, Count: x.Count, Open: x.Open}
+		folders[i] = inboxreconcile.NewFolderStat(x.Path, x.Count, x.Open)
 	}
 	var items []inboxreconcile.ReadItem
-	if req.Folder != "" || req.Unfiled {
+	if req.WantsItems() {
 		items = s.inboxVisibleReadItemsLocked(cfg.Visibility, false)
 	}
 	return inboxreconcile.FormatFolders(b.folderCfg.Enabled, folders, items, req, folderToolItems), nil

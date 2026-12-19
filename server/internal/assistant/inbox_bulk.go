@@ -443,26 +443,24 @@ func (s *Service) inboxReadTools(ctx context.Context, machine, session string, a
 }
 
 func inboxReadItemLocked(b *inboxBook, it *InboxItem) inboxreconcile.ReadItem {
-	r := inboxreconcile.ReadItem{
-		ID: it.ID, Source: it.Source, SourceName: b.sourceName(it.Source), Kind: it.Kind, Title: it.Title,
-		Sender: it.Sender, Where: it.Where, Folder: it.Folder, Tier: it.Tier, Status: it.Status, Now: it.Now,
-		Version: inboxreconcile.ItemVersion(it.ID, it.Last), Open: it.open(), Urgent: it.Urgent, Mentioned: it.Mentioned,
-		Read: it.Read, Count: it.Count, DoneBy: it.DoneBy, DoneAt: it.DoneAt, StartedAt: it.StartedAt, UpdatedAt: it.UpdatedAt,
-		Summary: it.Summary, Recap: it.Recap, Preview: it.Preview, Body: firstNonEmpty(it.Body, it.Context), Reason: it.Reason,
-	}
+	r := inboxreconcile.NewReadItem(it.ID, it.Source, b.sourceName(it.Source), it.Kind, it.Title, it.Sender, it.Where, it.Folder, it.Tier, it.Status, it.Now, inboxreconcile.ItemVersion(it.ID, it.Last)).
+		WithFlags(it.open(), it.Urgent, it.Mentioned, it.Read, it.Count).
+		WithLifecycle(it.DoneBy, it.DoneAt, it.StartedAt, it.UpdatedAt).
+		WithText(it.Summary, it.Recap, it.Preview, firstNonEmpty(it.Body, it.Context), it.Reason)
 	if it.Handling != nil {
-		r.HandlingState, r.HandlingReason = it.Handling.State, it.Handling.Error
+		r = r.WithHandling(it.Handling.State, it.Handling.Error)
 	}
 	if it.Suggestion != nil {
-		r.SuggestionKind, r.SuggestionSummary, r.SuggestionText = it.Suggestion.Kind, it.Suggestion.Note, it.Suggestion.Text
+		r = r.WithSuggestion(it.Suggestion.Kind, it.Suggestion.Note, it.Suggestion.Text)
 	}
+	followNext, parentKind, parentID := "", "", ""
 	if it.Follow != nil {
-		r.FollowNext = it.Follow.Next
+		followNext = it.Follow.Next
 	}
 	if it.Parent != nil {
-		r.ParentKind, r.ParentID = it.Parent.Kind, it.Parent.ID
+		parentKind, parentID = it.Parent.Kind, it.Parent.ID
 	}
-	return r
+	return r.WithLinks(followNext, parentKind, parentID)
 }
 
 func (s *Service) inboxVisibleReadItemsLocked(vis *assistantwire.InboxVisibilityConfig, skipMerged bool) []inboxreconcile.ReadItem {

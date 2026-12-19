@@ -166,11 +166,11 @@ func (n *Node) authorizeAgyAgentMCP(c net.Conn, peerLine []int, req sockRequest,
 	}
 	inRuntime := n.runtimes != nil && func() bool { h, i := n.runtimes.localIn(peerLine); return h != nil && i > 0 }()
 	isAsst := c != nil && func() bool { _, ok := n.assistantCaller(c); return ok }()
-	return runtimeextras.AuthorizeAgyAgentMCP(runtimeextras.AgyAgentAuthInput{
-		IsDesktop: isDesktop, Assistant: req.Assistant, Guest: req.Guest,
-		InRuntime: inRuntime, IsAssistantCaller: isAsst, Pane: req.Pane,
-		PeerLine: peerLine, EnvOfPID: paneEnvOfPID, PaneRefsOf: n.enginePaneRefs, OwnedPane: n.isPersonaOwnedAgyPane,
-	})
+	return runtimeextras.AuthorizeAgyAgentMCP(
+		runtimeextras.NewAgyAgentAuth(req.Pane, isDesktop, req.Assistant, req.Guest, inRuntime, isAsst).
+			WithLineage(peerLine, paneEnvOfPID, n.enginePaneRefs).
+			WithOwnedPane(n.isPersonaOwnedAgyPane),
+	)
 }
 
 // ensureAgyHooksForLaunch ensures Persona's entries are in agy's plugin before Persona starts or resumes an agy Agent (#13950, #35774).

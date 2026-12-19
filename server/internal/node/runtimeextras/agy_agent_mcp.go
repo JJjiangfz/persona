@@ -292,27 +292,53 @@ func AgyAgentMCPState(mcpPath string, want json.RawMessage) (string, error) {
 	return "stale", nil
 }
 
-// AgyAgentAuthInput holds the process-lineage and node-state inputs for AuthorizeAgyAgentMCP.
-type AgyAgentAuthInput struct {
-	IsDesktop         bool
-	Assistant         bool
-	Guest             bool
-	InRuntime         bool
-	IsAssistantCaller bool
-	Pane              string
-	PeerLine          []int
-	EnvOfPID          func(int) map[string]string
-	PaneRefsOf        func(map[string]string) []string
-	OwnedPane         func(string) bool
+// AgyAgentAuth holds the process-lineage and node-state inputs for AuthorizeAgyAgentMCP.
+type AgyAgentAuth struct {
+	isDesktop         bool
+	assistant         bool
+	guest             bool
+	inRuntime         bool
+	isAssistantCaller bool
+	pane              string
+	peerLine          []int
+	envOfPID          func(int) map[string]string
+	paneRefsOf        func(map[string]string) []string
+	ownedPane         func(string) bool
+}
+
+// NewAgyAgentAuth constructs an AgyAgentAuth with the caller's pane and scope flags.
+func NewAgyAgentAuth(pane string, isDesktop, assistant, guest, inRuntime, isAssistantCaller bool) AgyAgentAuth {
+	return AgyAgentAuth{
+		pane:              pane,
+		isDesktop:         isDesktop,
+		assistant:         assistant,
+		guest:             guest,
+		inRuntime:         inRuntime,
+		isAssistantCaller: isAssistantCaller,
+	}
+}
+
+// WithLineage attaches the socket peer's process lineage and pane-ref extractors.
+func (a AgyAgentAuth) WithLineage(peerLine []int, envOfPID func(int) map[string]string, paneRefsOf func(map[string]string) []string) AgyAgentAuth {
+	a.peerLine = peerLine
+	a.envOfPID = envOfPID
+	a.paneRefsOf = paneRefsOf
+	return a
+}
+
+// WithOwnedPane attaches the node-side Persona-owned pane predicate.
+func (a AgyAgentAuth) WithOwnedPane(ownedPane func(string) bool) AgyAgentAuth {
+	a.ownedPane = ownedPane
+	return a
 }
 
 // AuthorizeAgyAgentMCP verifies fail-closed that an MCPScopeAgyAgent request belongs to a Persona-started
 // interactive Antigravity CLI pane and never to Antigravity Desktop, an ACP runtime worker, or an external agy.
-func AuthorizeAgyAgentMCP(in AgyAgentAuthInput) bool {
-	if in.IsDesktop || in.Assistant || in.Guest || in.InRuntime || in.IsAssistantCaller {
+func AuthorizeAgyAgentMCP(in AgyAgentAuth) bool {
+	if in.isDesktop || in.assistant || in.guest || in.inRuntime || in.isAssistantCaller {
 		return false
 	}
-	pane := strings.TrimSpace(in.Pane)
+	pane := strings.TrimSpace(in.pane)
 	if pane == "" {
 		return false
 	}
@@ -320,13 +346,13 @@ func AuthorizeAgyAgentMCP(in AgyAgentAuthInput) bool {
 		sawPaneRefs bool
 		paneMatched bool
 	)
-	if in.EnvOfPID != nil && in.PaneRefsOf != nil {
-		for _, pid := range in.PeerLine {
-			env := in.EnvOfPID(pid)
+	if in.envOfPID != nil && in.paneRefsOf != nil {
+		for _, pid := range in.peerLine {
+			env := in.envOfPID(pid)
 			if len(env) == 0 {
 				continue
 			}
-			if refs := in.PaneRefsOf(env); len(refs) > 0 {
+			if refs := in.paneRefsOf(env); len(refs) > 0 {
 				sawPaneRefs = true
 				if slices.Contains(refs, pane) {
 					paneMatched = true
@@ -337,7 +363,7 @@ func AuthorizeAgyAgentMCP(in AgyAgentAuthInput) bool {
 	if sawPaneRefs && !paneMatched {
 		return false
 	}
-	return in.OwnedPane != nil && in.OwnedPane(pane)
+	return in.ownedPane != nil && in.ownedPane(pane)
 }
 
 func sameJSONValue(a, b json.RawMessage) bool {

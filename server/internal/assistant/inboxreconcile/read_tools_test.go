@@ -12,7 +12,7 @@ func TestParseListRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("empty args: %v", err)
 	}
-	if req.Status != "open" || req.Limit != defaultReadListLimit {
+	if req.status != "open" || req.limit != defaultReadListLimit {
 		t.Fatalf("defaults = %+v", req)
 	}
 
@@ -20,12 +20,12 @@ func TestParseListRequest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("valid args: %v", err)
 	}
-	if req.Status != "all" || req.Source != "lark" || req.Folder != "work/alerts" || req.Query != "deploy" || req.Limit != maxReadListLimit {
+	if req.status != "all" || req.source != "lark" || req.folder != "work/alerts" || req.query != "deploy" || req.limit != maxReadListLimit {
 		t.Fatalf("parsed = %+v", req)
 	}
 
 	req, err = ParseListRequest(json.RawMessage(`{"folder":"Unfiled"}`))
-	if err != nil || req.Folder != "unfiled" {
+	if err != nil || req.folder != "unfiled" {
 		t.Fatalf("unfiled = %+v, err=%v", req, err)
 	}
 
@@ -52,26 +52,24 @@ func TestFormatListOrderingFilteringAndDetail(t *testing.T) {
 	now := time.Date(2026, 12, 20, 1, 0, 0, 0, time.UTC)
 	doneAt := now.Add(-10 * time.Minute)
 	items := []ReadItem{
-		{
-			ID: "old-open", Source: "mail", SourceName: "Mail", Title: "Weekly invoice",
-			Sender: "billing@example.com", Folder: "finance/bills", Tier: "fyi",
-			Open: true, UpdatedAt: now.Add(-2 * time.Hour), Summary: "Invoice summary",
-		},
-		{
-			ID: "urgent-open", Source: "lark", SourceName: "Feishu", Title: "Production alert",
-			Sender: "Alice", Folder: "work/alerts", Tier: "action", Urgent: true,
-			Open: true, UpdatedAt: now.Add(-1 * time.Hour), Recap: "Database latency spike",
-			SuggestionKind: "reply", SuggestionSummary: "Acknowledge alert", SuggestionText: "Investigating now.",
-			HandlingState: "waiting", FollowNext: "Confirm mitigation", ParentKind: "todo", ParentID: "td-1",
-		},
-		{
-			ID: "done-item", Source: "github", SourceName: "GitHub", Title: "Merged PR #42",
-			Sender: "Bob", Folder: "", Tier: "action", Open: false, DoneBy: "user", DoneAt: &doneAt,
-			UpdatedAt: now.Add(-5 * time.Minute), Preview: "Looks good", Body: "Full PR thread body",
-		},
+		NewReadItem("old-open", "mail", "Mail", "", "Weekly invoice", "billing@example.com", "", "finance/bills", "fyi", "", "", "").
+			WithFlags(true, false, false, false, 0).
+			WithLifecycle("", nil, time.Time{}, now.Add(-2*time.Hour)).
+			WithText("Invoice summary", "", "", "", ""),
+		NewReadItem("urgent-open", "lark", "Feishu", "", "Production alert", "Alice", "", "work/alerts", "action", "", "", "").
+			WithFlags(true, true, false, false, 0).
+			WithLifecycle("", nil, time.Time{}, now.Add(-1*time.Hour)).
+			WithText("", "Database latency spike", "", "", "").
+			WithHandling("waiting", "").
+			WithSuggestion("reply", "Acknowledge alert", "Investigating now.").
+			WithLinks("Confirm mitigation", "todo", "td-1"),
+		NewReadItem("done-item", "github", "GitHub", "", "Merged PR #42", "Bob", "", "", "action", "", "", "").
+			WithFlags(false, false, false, false, 0).
+			WithLifecycle("user", &doneAt, time.Time{}, now.Add(-5*time.Minute)).
+			WithText("", "", "Looks good", "Full PR thread body", ""),
 	}
 
-	out := FormatList(items, ListRequest{Status: "open", Limit: 20})
+	out := FormatList(items, ListRequest{status: "open", limit: 20})
 	if !strings.Contains(out, "Inbox items (open): showing 2 of 2") {
 		t.Fatalf("unexpected header: %s", out)
 	}
@@ -82,12 +80,12 @@ func TestFormatListOrderingFilteringAndDetail(t *testing.T) {
 		t.Fatalf("open filter leaked done item:\n%s", out)
 	}
 
-	unfiled := FormatList(items, ListRequest{Status: "all", Folder: "unfiled", Limit: 20})
+	unfiled := FormatList(items, ListRequest{status: "all", folder: "unfiled", limit: 20})
 	if !strings.Contains(unfiled, "id=done-item") || strings.Contains(unfiled, "id=old-open") {
 		t.Fatalf("unfiled filter mismatch:\n%s", unfiled)
 	}
 
-	byQuery := FormatList(items, ListRequest{Status: "all", Source: "mail", Query: "invoice", Limit: 20})
+	byQuery := FormatList(items, ListRequest{status: "all", source: "mail", query: "invoice", limit: 20})
 	if !strings.Contains(byQuery, "id=old-open") || strings.Contains(byQuery, "id=urgent-open") {
 		t.Fatalf("source+query filter mismatch:\n%s", byQuery)
 	}

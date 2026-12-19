@@ -35,11 +35,11 @@ func IsReadTool(name string) bool {
 
 // ListRequest holds validated arguments for inbox_list.
 type ListRequest struct {
-	Status string
-	Source string
-	Folder string
-	Query  string
-	Limit  int
+	status string
+	source string
+	folder string
+	query  string
+	limit  int
 }
 
 // ParseListRequest decodes and validates an inbox_list JSON argument payload.
@@ -82,11 +82,11 @@ func ParseListRequest(raw json.RawMessage) (ListRequest, error) {
 		folder = "unfiled"
 	}
 	return ListRequest{
-		Status: status,
-		Source: strings.ToLower(strings.TrimSpace(in.Source)),
-		Folder: folder,
-		Query:  strings.ToLower(strings.TrimSpace(in.Query)),
-		Limit:  limit,
+		status: status,
+		source: strings.ToLower(strings.TrimSpace(in.Source)),
+		folder: folder,
+		query:  strings.ToLower(strings.TrimSpace(in.Query)),
+		limit:  limit,
 	}, nil
 }
 
@@ -109,40 +109,84 @@ func ParseGetRequest(raw json.RawMessage) (string, error) {
 
 // ReadItem is a read-only projection of one visible Persona Inbox item.
 type ReadItem struct {
-	ID                string
-	Source            string
-	SourceName        string
-	Kind              string
-	Title             string
-	Sender            string
-	Where             string
-	Folder            string
-	Tier              string
-	Status            string
-	Now               string
-	Version           string
-	Open              bool
-	Urgent            bool
-	Mentioned         bool
-	Read              bool
-	Count             int
-	DoneBy            string
-	DoneAt            *time.Time
-	StartedAt         time.Time
-	UpdatedAt         time.Time
-	Summary           string
-	Recap             string
-	Preview           string
-	Body              string
-	Reason            string
-	HandlingState     string
-	HandlingReason    string
-	SuggestionKind    string
-	SuggestionSummary string
-	SuggestionText    string
-	FollowNext        string
-	ParentKind        string
-	ParentID          string
+	id                string
+	source            string
+	sourceName        string
+	kind              string
+	title             string
+	sender            string
+	where             string
+	folder            string
+	tier              string
+	status            string
+	now               string
+	version           string
+	open              bool
+	urgent            bool
+	mentioned         bool
+	read              bool
+	count             int
+	doneBy            string
+	doneAt            *time.Time
+	startedAt         time.Time
+	updatedAt         time.Time
+	summary           string
+	recap             string
+	preview           string
+	body              string
+	reason            string
+	handlingState     string
+	handlingReason    string
+	suggestionKind    string
+	suggestionSummary string
+	suggestionText    string
+	followNext        string
+	parentKind        string
+	parentID          string
+}
+
+// NewReadItem constructs a ReadItem with core identity and display metadata.
+func NewReadItem(id, source, sourceName, kind, title, sender, where, folder, tier, status, now, version string) ReadItem {
+	return ReadItem{
+		id: id, source: source, sourceName: sourceName, kind: kind, title: title,
+		sender: sender, where: where, folder: folder, tier: tier, status: status, now: now, version: version,
+	}
+}
+
+// WithFlags attaches boolean state flags and item message count.
+func (r ReadItem) WithFlags(open, urgent, mentioned, read bool, count int) ReadItem {
+	r.open, r.urgent, r.mentioned, r.read, r.count = open, urgent, mentioned, read, count
+	return r
+}
+
+// WithLifecycle attaches completion and timestamp metadata.
+func (r ReadItem) WithLifecycle(doneBy string, doneAt *time.Time, startedAt, updatedAt time.Time) ReadItem {
+	r.doneBy, r.doneAt, r.startedAt, r.updatedAt = doneBy, doneAt, startedAt, updatedAt
+	return r
+}
+
+// WithText attaches summary, recap, preview, body, and reason text sections.
+func (r ReadItem) WithText(summary, recap, preview, body, reason string) ReadItem {
+	r.summary, r.recap, r.preview, r.body, r.reason = summary, recap, preview, body, reason
+	return r
+}
+
+// WithHandling attaches handling state and error/reason detail.
+func (r ReadItem) WithHandling(state, reason string) ReadItem {
+	r.handlingState, r.handlingReason = state, reason
+	return r
+}
+
+// WithSuggestion attaches pending suggestion metadata and draft text.
+func (r ReadItem) WithSuggestion(kind, summary, text string) ReadItem {
+	r.suggestionKind, r.suggestionSummary, r.suggestionText = kind, summary, text
+	return r
+}
+
+// WithLinks attaches follow-up and parent reference details.
+func (r ReadItem) WithLinks(followNext, parentKind, parentID string) ReadItem {
+	r.followNext, r.parentKind, r.parentID = followNext, parentKind, parentID
+	return r
 }
 
 func normalizeReadFolder(raw string) string {
@@ -163,40 +207,40 @@ func clipText(s string, maxRunes int) string {
 }
 
 func matchesListRequest(it ReadItem, req ListRequest) bool {
-	switch req.Status {
+	switch req.status {
 	case "open":
-		if !it.Open {
+		if !it.open {
 			return false
 		}
 	case "done":
-		if it.Open {
+		if it.open {
 			return false
 		}
 	}
-	if req.Source != "" {
-		src := strings.ToLower(strings.TrimSpace(it.Source))
-		name := strings.ToLower(strings.TrimSpace(it.SourceName))
-		if src != req.Source && name != req.Source {
+	if req.source != "" {
+		src := strings.ToLower(strings.TrimSpace(it.source))
+		name := strings.ToLower(strings.TrimSpace(it.sourceName))
+		if src != req.source && name != req.source {
 			return false
 		}
 	}
-	if req.Folder != "" {
-		if req.Folder == "unfiled" {
-			if strings.TrimSpace(it.Folder) != "" {
+	if req.folder != "" {
+		if req.folder == "unfiled" {
+			if strings.TrimSpace(it.folder) != "" {
 				return false
 			}
 		} else {
-			f := normalizeReadFolder(it.Folder)
-			if f != req.Folder && !strings.HasPrefix(f, req.Folder+"/") {
+			f := normalizeReadFolder(it.folder)
+			if f != req.folder && !strings.HasPrefix(f, req.folder+"/") {
 				return false
 			}
 		}
 	}
-	if req.Query != "" {
+	if req.query != "" {
 		haystack := strings.ToLower(strings.Join([]string{
-			it.ID, it.Title, it.Sender, it.Where, it.Folder, it.Summary, it.Recap, it.Preview, it.Source, it.SourceName,
+			it.id, it.title, it.sender, it.where, it.folder, it.summary, it.recap, it.preview, it.source, it.sourceName,
 		}, "\n"))
-		if !strings.Contains(haystack, req.Query) {
+		if !strings.Contains(haystack, req.query) {
 			return false
 		}
 	}
@@ -212,67 +256,67 @@ func FormatList(items []ReadItem, req ListRequest) string {
 		}
 	}
 	sort.Slice(matched, func(i, j int) bool {
-		if matched[i].Open != matched[j].Open {
-			return matched[i].Open
+		if matched[i].open != matched[j].open {
+			return matched[i].open
 		}
-		if matched[i].Open && matched[i].Urgent != matched[j].Urgent {
-			return matched[i].Urgent
+		if matched[i].open && matched[i].urgent != matched[j].urgent {
+			return matched[i].urgent
 		}
-		if !matched[i].UpdatedAt.Equal(matched[j].UpdatedAt) {
-			return matched[i].UpdatedAt.After(matched[j].UpdatedAt)
+		if !matched[i].updatedAt.Equal(matched[j].updatedAt) {
+			return matched[i].updatedAt.After(matched[j].updatedAt)
 		}
-		return matched[i].ID < matched[j].ID
+		return matched[i].id < matched[j].id
 	})
 	total := len(matched)
 	if total == 0 {
-		return fmt.Sprintf("No matching %s inbox items.", req.Status)
+		return fmt.Sprintf("No matching %s inbox items.", req.status)
 	}
 	shown := matched
-	if len(shown) > req.Limit {
-		shown = shown[:req.Limit]
+	if len(shown) > req.limit {
+		shown = shown[:req.limit]
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "Inbox items (%s): showing %d of %d", req.Status, len(shown), total)
-	if req.Source != "" {
-		fmt.Fprintf(&out, " · source=%s", req.Source)
+	fmt.Fprintf(&out, "Inbox items (%s): showing %d of %d", req.status, len(shown), total)
+	if req.source != "" {
+		fmt.Fprintf(&out, " · source=%s", req.source)
 	}
-	if req.Folder != "" {
-		fmt.Fprintf(&out, " · folder=%s", req.Folder)
+	if req.folder != "" {
+		fmt.Fprintf(&out, " · folder=%s", req.folder)
 	}
-	if req.Query != "" {
-		fmt.Fprintf(&out, " · query=%q", req.Query)
+	if req.query != "" {
+		fmt.Fprintf(&out, " · query=%q", req.query)
 	}
 	out.WriteString("\n")
 	for _, it := range shown {
 		state := "open"
-		if !it.Open {
+		if !it.open {
 			state = "done"
 		}
-		src := it.SourceName
+		src := it.sourceName
 		if src == "" {
-			src = it.Source
+			src = it.source
 		}
-		fmt.Fprintf(&out, "- id=%s · [%s] · %s · %s", it.ID, state, singleLine(src), clipText(singleLine(it.Title), 90))
-		if it.Sender != "" {
-			fmt.Fprintf(&out, " · from %s", clipText(singleLine(it.Sender), 40))
+		fmt.Fprintf(&out, "- id=%s · [%s] · %s · %s", it.id, state, singleLine(src), clipText(singleLine(it.title), 90))
+		if it.sender != "" {
+			fmt.Fprintf(&out, " · from %s", clipText(singleLine(it.sender), 40))
 		}
-		if it.Tier != "" {
-			fmt.Fprintf(&out, " · tier=%s", it.Tier)
+		if it.tier != "" {
+			fmt.Fprintf(&out, " · tier=%s", it.tier)
 		}
-		if it.Urgent {
+		if it.urgent {
 			out.WriteString(" · urgent")
 		}
-		if it.Folder != "" {
-			fmt.Fprintf(&out, " · folder=%s", it.Folder)
+		if it.folder != "" {
+			fmt.Fprintf(&out, " · folder=%s", it.folder)
 		}
-		if it.SuggestionKind != "" {
-			fmt.Fprintf(&out, " · suggestion=%s", it.SuggestionKind)
+		if it.suggestionKind != "" {
+			fmt.Fprintf(&out, " · suggestion=%s", it.suggestionKind)
 		}
-		if !it.UpdatedAt.IsZero() {
-			fmt.Fprintf(&out, " · %s", it.UpdatedAt.UTC().Format(time.RFC3339))
+		if !it.updatedAt.IsZero() {
+			fmt.Fprintf(&out, " · %s", it.updatedAt.UTC().Format(time.RFC3339))
 		}
 		out.WriteString("\n")
-		snippet := firstNonEmptyTrimmed(it.Recap, it.Summary, it.Preview)
+		snippet := firstNonEmptyTrimmed(it.recap, it.summary, it.preview)
 		if snippet != "" {
 			fmt.Fprintf(&out, "  %s\n", clipText(singleLine(snippet), maxReadSnippetRunes))
 		}
@@ -284,87 +328,87 @@ func FormatList(items []ReadItem, req ListRequest) string {
 func FormatDetail(it ReadItem) string {
 	var out strings.Builder
 	state := "open"
-	if !it.Open {
+	if !it.open {
 		state = "done"
 	}
-	src := it.SourceName
+	src := it.sourceName
 	if src == "" {
-		src = it.Source
+		src = it.source
 	}
-	fmt.Fprintf(&out, "id: %s\n", it.ID)
+	fmt.Fprintf(&out, "id: %s\n", it.id)
 	fmt.Fprintf(&out, "status: %s", state)
-	if !it.Open && it.DoneBy != "" {
-		fmt.Fprintf(&out, " (done_by=%s)", it.DoneBy)
+	if !it.open && it.doneBy != "" {
+		fmt.Fprintf(&out, " (done_by=%s)", it.doneBy)
 	}
 	out.WriteString("\n")
-	if it.Version != "" {
-		fmt.Fprintf(&out, "version: %s\n", it.Version)
+	if it.version != "" {
+		fmt.Fprintf(&out, "version: %s\n", it.version)
 	}
 	if src != "" {
 		fmt.Fprintf(&out, "source: %s", singleLine(src))
-		if it.Source != "" && !strings.EqualFold(it.Source, src) {
-			fmt.Fprintf(&out, " (%s)", it.Source)
+		if it.source != "" && !strings.EqualFold(it.source, src) {
+			fmt.Fprintf(&out, " (%s)", it.source)
 		}
 		out.WriteString("\n")
 	}
-	if it.Kind != "" {
-		fmt.Fprintf(&out, "kind: %s\n", it.Kind)
+	if it.kind != "" {
+		fmt.Fprintf(&out, "kind: %s\n", it.kind)
 	}
-	if it.Title != "" {
-		fmt.Fprintf(&out, "title: %s\n", singleLine(it.Title))
+	if it.title != "" {
+		fmt.Fprintf(&out, "title: %s\n", singleLine(it.title))
 	}
-	if it.Sender != "" {
-		fmt.Fprintf(&out, "sender: %s\n", singleLine(it.Sender))
+	if it.sender != "" {
+		fmt.Fprintf(&out, "sender: %s\n", singleLine(it.sender))
 	}
-	if it.Where != "" {
-		fmt.Fprintf(&out, "where: %s\n", singleLine(it.Where))
+	if it.where != "" {
+		fmt.Fprintf(&out, "where: %s\n", singleLine(it.where))
 	}
-	if it.Folder != "" {
-		fmt.Fprintf(&out, "folder: %s\n", it.Folder)
+	if it.folder != "" {
+		fmt.Fprintf(&out, "folder: %s\n", it.folder)
 	}
-	if it.Tier != "" {
-		fmt.Fprintf(&out, "tier: %s\n", it.Tier)
+	if it.tier != "" {
+		fmt.Fprintf(&out, "tier: %s\n", it.tier)
 	}
 	var flags []string
-	if it.Urgent {
+	if it.urgent {
 		flags = append(flags, "urgent")
 	}
-	if it.Mentioned {
+	if it.mentioned {
 		flags = append(flags, "mentioned")
 	}
-	if it.Read {
+	if it.read {
 		flags = append(flags, "read")
 	}
 	if len(flags) > 0 {
 		fmt.Fprintf(&out, "flags: %s\n", strings.Join(flags, ", "))
 	}
-	if it.Count > 0 {
-		fmt.Fprintf(&out, "count: %d\n", it.Count)
+	if it.count > 0 {
+		fmt.Fprintf(&out, "count: %d\n", it.count)
 	}
-	if !it.StartedAt.IsZero() {
-		fmt.Fprintf(&out, "started_at: %s\n", it.StartedAt.UTC().Format(time.RFC3339))
+	if !it.startedAt.IsZero() {
+		fmt.Fprintf(&out, "started_at: %s\n", it.startedAt.UTC().Format(time.RFC3339))
 	}
-	if !it.UpdatedAt.IsZero() {
-		fmt.Fprintf(&out, "updated_at: %s\n", it.UpdatedAt.UTC().Format(time.RFC3339))
+	if !it.updatedAt.IsZero() {
+		fmt.Fprintf(&out, "updated_at: %s\n", it.updatedAt.UTC().Format(time.RFC3339))
 	}
-	if it.DoneAt != nil && !it.DoneAt.IsZero() {
-		fmt.Fprintf(&out, "done_at: %s\n", it.DoneAt.UTC().Format(time.RFC3339))
+	if it.doneAt != nil && !it.doneAt.IsZero() {
+		fmt.Fprintf(&out, "done_at: %s\n", it.doneAt.UTC().Format(time.RFC3339))
 	}
-	if it.Now != "" {
-		fmt.Fprintf(&out, "now: %s\n", it.Now)
+	if it.now != "" {
+		fmt.Fprintf(&out, "now: %s\n", it.now)
 	}
-	if it.HandlingState != "" {
-		fmt.Fprintf(&out, "handling: %s", it.HandlingState)
-		if it.HandlingReason != "" {
-			fmt.Fprintf(&out, " (%s)", clipText(singleLine(it.HandlingReason), maxReadSnippetRunes))
+	if it.handlingState != "" {
+		fmt.Fprintf(&out, "handling: %s", it.handlingState)
+		if it.handlingReason != "" {
+			fmt.Fprintf(&out, " (%s)", clipText(singleLine(it.handlingReason), maxReadSnippetRunes))
 		}
 		out.WriteString("\n")
 	}
-	if it.FollowNext != "" {
-		fmt.Fprintf(&out, "follow_next: %s\n", clipText(singleLine(it.FollowNext), maxReadSnippetRunes))
+	if it.followNext != "" {
+		fmt.Fprintf(&out, "follow_next: %s\n", clipText(singleLine(it.followNext), maxReadSnippetRunes))
 	}
-	if it.ParentKind != "" || it.ParentID != "" {
-		fmt.Fprintf(&out, "parent: %s %s\n", it.ParentKind, it.ParentID)
+	if it.parentKind != "" || it.parentID != "" {
+		fmt.Fprintf(&out, "parent: %s %s\n", it.parentKind, it.parentID)
 	}
 	writeSection := func(label, body string) {
 		body = strings.TrimSpace(body)
@@ -373,26 +417,26 @@ func FormatDetail(it ReadItem) string {
 		}
 		fmt.Fprintf(&out, "\n%s:\n%s\n", label, clipText(body, maxReadBodyRunes))
 	}
-	writeSection("summary", it.Summary)
-	writeSection("recap", it.Recap)
-	writeSection("reason", it.Reason)
-	writeSection("preview", it.Preview)
-	if strings.TrimSpace(it.Body) != "" && strings.TrimSpace(it.Body) != strings.TrimSpace(it.Preview) {
-		writeSection("body", it.Body)
+	writeSection("summary", it.summary)
+	writeSection("recap", it.recap)
+	writeSection("reason", it.reason)
+	writeSection("preview", it.preview)
+	if strings.TrimSpace(it.body) != "" && strings.TrimSpace(it.body) != strings.TrimSpace(it.preview) {
+		writeSection("body", it.body)
 	}
-	if it.SuggestionKind != "" || it.SuggestionSummary != "" || it.SuggestionText != "" {
+	if it.suggestionKind != "" || it.suggestionSummary != "" || it.suggestionText != "" {
 		var parts []string
-		if it.SuggestionKind != "" {
-			parts = append(parts, "kind="+it.SuggestionKind)
+		if it.suggestionKind != "" {
+			parts = append(parts, "kind="+it.suggestionKind)
 		}
-		if it.SuggestionSummary != "" {
-			parts = append(parts, clipText(singleLine(it.SuggestionSummary), maxReadSnippetRunes))
+		if it.suggestionSummary != "" {
+			parts = append(parts, clipText(singleLine(it.suggestionSummary), maxReadSnippetRunes))
 		}
 		if len(parts) > 0 {
 			fmt.Fprintf(&out, "\nsuggestion: %s\n", strings.Join(parts, " · "))
 		}
-		if strings.TrimSpace(it.SuggestionText) != "" {
-			fmt.Fprintf(&out, "%s\n", clipText(it.SuggestionText, maxReadBodyRunes))
+		if strings.TrimSpace(it.suggestionText) != "" {
+			fmt.Fprintf(&out, "%s\n", clipText(it.suggestionText, maxReadBodyRunes))
 		}
 	}
 	return strings.TrimRight(out.String(), "\n")
@@ -400,15 +444,25 @@ func FormatDetail(it ReadItem) string {
 
 // FolderStat summarizes one Inbox folder for FormatFolders.
 type FolderStat struct {
-	Path  string
-	Count int
-	Open  int
+	path  string
+	count int
+	open  int
+}
+
+// NewFolderStat constructs a FolderStat summary row.
+func NewFolderStat(path string, count, open int) FolderStat {
+	return FolderStat{path: path, count: count, open: open}
 }
 
 // FoldersRequest holds validated arguments for inbox_folders.
 type FoldersRequest struct {
-	Folder  string
-	Unfiled bool
+	folder  string
+	unfiled bool
+}
+
+// WantsItems reports whether the request asks to list items under a folder or unfiled.
+func (r FoldersRequest) WantsItems() bool {
+	return r.folder != "" || r.unfiled
 }
 
 // ParseFoldersRequest decodes and validates an inbox_folders JSON payload.
@@ -424,7 +478,7 @@ func ParseFoldersRequest(raw json.RawMessage) (FoldersRequest, error) {
 	if f == "" && strings.TrimSpace(a.Folder) != "" {
 		return FoldersRequest{}, fmt.Errorf("folder %q has no name between the slashes", a.Folder)
 	}
-	return FoldersRequest{Folder: f, Unfiled: a.Unfiled}, nil
+	return FoldersRequest{folder: f, unfiled: a.Unfiled}, nil
 }
 
 // FormatFolders renders the inbox_folders response identically to the legacy root formatter.
@@ -440,27 +494,27 @@ func FormatFolders(autoFiling bool, folders []FolderStat, items []ReadItem, req 
 	} else {
 		out.WriteString("Folders in use (items, open):\n")
 		for _, x := range folders {
-			fmt.Fprintf(&out, "- %s (%d, %d open)\n", x.Path, x.Count, x.Open)
+			fmt.Fprintf(&out, "- %s (%d, %d open)\n", x.path, x.count, x.open)
 		}
 	}
-	if req.Folder == "" && !req.Unfiled {
+	if !req.WantsItems() {
 		return out.String()
 	}
 	matched := make([]ReadItem, 0, len(items))
 	for _, it := range items {
-		if req.Folder != "" && (it.Folder == req.Folder || strings.HasPrefix(it.Folder, req.Folder+"/")) || req.Folder == "" && it.Folder == "" {
+		if req.folder != "" && (it.folder == req.folder || strings.HasPrefix(it.folder, req.folder+"/")) || req.folder == "" && it.folder == "" {
 			matched = append(matched, it)
 		}
 	}
 	sort.Slice(matched, func(i, j int) bool {
-		if matched[i].Open != matched[j].Open {
-			return matched[i].Open
+		if matched[i].open != matched[j].open {
+			return matched[i].open
 		}
-		return matched[i].UpdatedAt.After(matched[j].UpdatedAt)
+		return matched[i].updatedAt.After(matched[j].updatedAt)
 	})
 	where := "in no folder"
-	if req.Folder != "" {
-		where = "in " + req.Folder + " and below"
+	if req.folder != "" {
+		where = "in " + req.folder + " and below"
 	}
 	countStr := fmt.Sprintf("%d items", len(matched))
 	if len(matched) == 1 {
@@ -473,14 +527,14 @@ func FormatFolders(autoFiling bool, folders []FolderStat, items []ReadItem, req 
 	}
 	out.WriteString(":\n")
 	for _, it := range matched {
-		fmt.Fprintf(&out, "- id=%s · %s · %s", it.ID, it.SourceName, clipText(singleLine(it.Title), 80))
-		if it.Sender != "" {
-			fmt.Fprintf(&out, " · from %s", singleLine(it.Sender))
+		fmt.Fprintf(&out, "- id=%s · %s · %s", it.id, it.sourceName, clipText(singleLine(it.title), 80))
+		if it.sender != "" {
+			fmt.Fprintf(&out, " · from %s", singleLine(it.sender))
 		}
-		if it.Folder != "" && it.Folder != req.Folder {
-			fmt.Fprintf(&out, " · folder %s", it.Folder)
+		if it.folder != "" && it.folder != req.folder {
+			fmt.Fprintf(&out, " · folder %s", it.folder)
 		}
-		if !it.Open {
+		if !it.open {
 			out.WriteString(" · done")
 		}
 		out.WriteString("\n")
