@@ -28,7 +28,8 @@ export function sessionHasRenameTab(s: Pick<Session, "assistant" | "slot_id" | "
 export function sessionHasRenameTitle(s: Session | undefined): boolean {
   if (!s) return false;
   if (s.assistant) return true;
-  if (s.source_kind === "runtime") return s.capabilities?.rename === true;
+  if (typeof s.capabilities?.rename === "boolean") return s.capabilities.rename;
+  if (s.source_kind === "runtime") return false;
   const agent = agentId(sessionAgent(s).agent);
   return agent === "claude" || agent === "codex";
 }
