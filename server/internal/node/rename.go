@@ -13,6 +13,7 @@ import (
 	"github.com/nwverse/persona/server/internal/herdr"
 	"github.com/nwverse/persona/server/internal/host"
 	"github.com/nwverse/persona/server/internal/i18n"
+	"github.com/nwverse/persona/server/internal/node/runtimeextras"
 )
 
 // renameWorktree targets a listed host container, including one with no Agents.
@@ -198,13 +199,7 @@ func (n *Node) renameNativeTitle(ctx context.Context, id, title string, a host.A
 			return fmt.Errorf("%w: Antigravity rename requires a linked conversation and companion", host.ErrUnsupported)
 		}
 		runtimeID := agyAgent + "-" + conversation
-		callCtx, cancel := context.WithTimeout(ctx, runtimeCallTimeout)
-		defer cancel()
-		var out json.RawMessage
-		if err := h.peer.Call(callCtx, "session.rename", map[string]any{"session_id": runtimeID, "title": title}, &out); err != nil {
-			if !isRPCError(err) {
-				err = fmt.Errorf("%s: %w", h.label(), err)
-			}
+		if err := runtimeextras.CallAgyRename(ctx, runtimeCallTimeout, h.peer, h.label(), runtimeID, title, isRPCError); err != nil {
 			return err
 		}
 		h.setSessionManualTitle(runtimeID, title)

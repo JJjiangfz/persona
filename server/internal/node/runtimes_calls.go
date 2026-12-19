@@ -623,7 +623,7 @@ func (n *Node) runtimeHandle(ctx context.Context, h *runtimeConn, method string,
 		if p.Title == nil {
 			return okResult(nil), nil, true // a tab name: these sessions have no tab
 		}
-		nextTitle := strings.Join(strings.Fields(*p.Title), " ")
+		nextTitle := runtimeextras.NormalizeRenameTitle(*p.Title)
 		if nextTitle == "" {
 			return okResult(nil), nil, true
 		}
