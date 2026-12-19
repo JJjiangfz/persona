@@ -1106,6 +1106,11 @@ function ActiveChatView({ mid, sid, assistant, assistantManager, starting: launc
     document.addEventListener("visibilitychange", hide);
     return () => document.removeEventListener("visibilitychange", hide);
   }, []);
+  useEffect(() => {
+    if (!termKept || view === "term" || !hasCurrentTerminal) return;
+    const timer = setTimeout(() => setTermKept(false), 30_000);
+    return () => clearTimeout(timer);
+  }, [termKept, view, hasCurrentTerminal]);
 
 
   // what the messages' menus, the image viewer and the @ menu read from this chat (chat-actions.ts)
