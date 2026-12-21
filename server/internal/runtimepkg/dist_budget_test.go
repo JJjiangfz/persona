@@ -799,7 +799,10 @@ func TestDistBudget(t *testing.T) {
 	// catalog's retry backoff lifted once the sign-in differs from the one a failed discovery started with (#35881,
 	// `integrations/antigravity/{src,lib}/models.{ts,js}` and `lib/runtime.js`), adds 604 B packed (main measured
 	// 554,114 B at 6792437212; 554,718 B with this change, exact measured size).
-	const budget = 554_718
+	// Preserving a resumed, compacted, or forked Antigravity session's transcript model across cold catalogs and
+	// non-default channels (`integrations/antigravity/lib/runtime.js`, #36645) adds 69 B packed on top of origin/main
+	// (554,921 B at d643f04cc2 after #36527): exact measured size is 554,990 B (zero spare headroom).
+	const budget = 554_990
 	_, out := generateIntegrations(t)
 	entries, err := os.ReadDir(out)
 	if err != nil {
