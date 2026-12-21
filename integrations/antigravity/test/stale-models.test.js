@@ -878,4 +878,57 @@ test('resuming or compacting a CLI session preserves its transcript model even w
       [NEON_ID],
     )
   })
+
+  await t.test('transcript restore with previous effort does not persist .persona-model', async (t) => {
+    const f = await fixture(t, NEON_CATALOG, '', { waitForCatalog: false, modelsFail: 'Please sign in', sharedAcpIdleMs: 60 })
+    writeFileSync(join(f.agyDir, 'settings.json'), JSON.stringify({}))
+    f.account({ models: NEON_CATALOG, omitAvailableModels: true })
+    await until('failed default discovery', () => f.discoveries() >= 1)
+    const { session } = await f.n.peer.call('session.start', { cwd: f.home })
+    const raw = session.session_id.replace(/^agy-/, '')
+    assert.equal(existsSync(join(f.agyDir, 'brain', raw, '.persona-model')), false)
+
+    // Record a transcript model (with effort suffix) while keeping .persona-model absent, then let the idle worker exit.
+    await until('initial idle worker exited', () => f.logs.some((line) => /agy acp exited .*reason=idle/.test(line)), 5000)
+    writeRecordedTranscript(f.agyDir, raw, NEON_ID)
+
+    // First send restores NEON_ID from transcript, records effort='xhigh' from suffix, and does not write .persona-model.
+    await f.n.peer.call('session.send', { session_id: session.session_id, text: 'first' })
+    await until('first prompt sent', () => f.calls().some((call) => call.method === 'session/prompt' && call.params?.sessionId === raw))
+    await until('first turn settles', () => f.n.last('runtime.sessions')?.sessions.find((s) => s.session_id === session.session_id)?.status !== 'working')
+    assert.equal(existsSync(join(f.agyDir, 'brain', raw, '.persona-model')), false)
+
+    // After a second idle exit, reload passes both transcript_model=true and previous effort='xhigh' through thought_level.
+    const idleCount = f.logs.filter((line) => /agy acp exited .*reason=idle/.test(line)).length
+    await until('second idle worker exited', () => f.logs.filter((line) => /agy acp exited .*reason=idle/.test(line)).length > idleCount, 5000)
+    await f.n.peer.call('session.send', { session_id: session.session_id, text: 'second' })
+    await until('second prompt sent', () => f.calls().filter((call) => call.method === 'session/prompt' && call.params?.sessionId === raw).length >= 2)
+    assert.ok(
+      f.calls().some((call) => call.method === 'session/set_config_option' && call.params?.sessionId === raw && call.params?.configId === 'thought_level' && call.params?.value === 'xhigh'),
+      'expected thought_level set_config_option during cold-catalog effort restore',
+    )
+    assert.equal(existsSync(join(f.agyDir, 'brain', raw, '.persona-model')), false)
+  })
+
+  await t.test('non-default channel effort restore uses active channel catalog instead of default catalog variants', async (t) => {
+    const f = await fixture(t, FULL, '')
+    writeFileSync(join(f.agyDir, 'settings.json'), JSON.stringify({}))
+    const channelModel = 'gemini-carbon-medium'
+    // The default catalog holds gemini-carbon-high, while the managed channel defaults to CURRENT_MODEL and only also advertises gemini-carbon-medium.
+    f.account({ models: [model(CURRENT_MODEL, 'Gemini Flash (High)'), model(channelModel, 'Gemini Carbon (Medium)')] })
+    const raw = '78787878-1111-4222-8333-444444444444'
+    writeRecordedTranscript(f.agyDir, raw, channelModel)
+    const channel = { id: 'managed-gemini', launcher: 'agy-gemini', auth_mode: 'api_key', rev: 1, env: { GEMINI_API_KEY: 'test-key' } }
+
+    await f.n.peer.call('session.send', { session_id: `agy-${raw}`, text: 'continue', effort: 'high', channel })
+    await until('managed prompt sent', () => f.calls().some((call) => call.method === 'session/prompt' && call.params?.sessionId === raw))
+    assert.deepEqual(
+      f.calls().filter((call) => call.method === 'session/set_model' && call.params?.sessionId === raw).map((call) => call.params.modelId),
+      [channelModel],
+    )
+    assert.ok(
+      f.calls().some((call) => call.method === 'session/set_config_option' && call.params?.sessionId === raw && call.params?.configId === 'thought_level' && call.params?.value === 'high'),
+      'expected thought_level to be applied via active channel rather than rewritten via default catalog',
+    )
+  })
 })
